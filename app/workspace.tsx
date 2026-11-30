@@ -86,6 +86,7 @@ export default function CloudWorkspace({session}:{session:any}){
    for(let r=7;r<summary.length;r++)for(let c=0;c<5;c++){const cell=summarySheet[XLSX.utils.encode_cell({r,c})];if(cell)cell.z=c===0?"mmm yyyy":'#,##0.00;[Red](#,##0.00)'}
    for(let r=1;r<deliveryRows.length;r++){for(const c of [0,1]){const cell=deliveriesSheet[XLSX.utils.encode_cell({r,c})];if(cell)cell.z=c===0?"dd-mmm-yyyy":"mmm yyyy"}for(const c of [5,6]){const cell=deliveriesSheet[XLSX.utils.encode_cell({r,c})];if(cell)cell.z='#,##0.00'} }
    for(let r=1;r<paymentRows.length;r++){const a=paymentsSheet[XLSX.utils.encode_cell({r, c:0})],b=paymentsSheet[XLSX.utils.encode_cell({r,c:1})],c=paymentsSheet[XLSX.utils.encode_cell({r,c:2})];if(a)a.z="dd-mmm-yyyy";if(b)b.z="mmm yyyy";if(c)c.z='#,##0.00'}
+   for(let r=1;r<flags.length;r++){const cell=flagsSheet[XLSX.utils.encode_cell({r,c:2})];if(cell&&typeof cell.v==="number")cell.z="dd-mmm-yyyy"}
    summarySheet["!freeze"]={xSplit:0,ySplit:7};deliveriesSheet["!freeze"]={xSplit:0,ySplit:1};paymentsSheet["!freeze"]={xSplit:0,ySplit:1};
    deliveriesSheet["!autofilter"]={ref:`A1:H${Math.max(1,deliveryRows.length)}`};paymentsSheet["!autofilter"]={ref:`A1:D${Math.max(1,paymentRows.length)}`};
    XLSX.utils.book_append_sheet(workbook,summarySheet,"Summary");XLSX.utils.book_append_sheet(workbook,deliveriesSheet,"Deliveries");XLSX.utils.book_append_sheet(workbook,paymentsSheet,"Payments");XLSX.utils.book_append_sheet(workbook,flagsSheet,"Flags");
