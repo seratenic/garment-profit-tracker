@@ -3,11 +3,58 @@ import {useEffect,useState} from "react";
 import {supabase} from "@/lib/supabase";
 import CloudWorkspace from "./workspace";
 import {LockKeyhole,ArrowRight,LoaderCircle,ShieldCheck} from "lucide-react";
+
 export default function Home(){
- const [session,setSession]=useState<any>(null),[loading,setLoading]=useState(true),[mode,setMode]=useState<"login"|"signup">("login"),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[displayName,setDisplayName]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
- useEffect(()=>{if(!supabase){setLoading(false);return}supabase.auth.getSession().then(({data})=>{setSession(data.session);setLoading(false)});const {data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>subscription.unsubscribe()},[]);
- async function submit(e:React.FormEvent){e.preventDefault();if(!supabase)return;setBusy(true);setMessage("");try{if(mode==="signup"){const {data,error}=await supabase.auth.signUp({email,password,options:{data:{display_name:displayName}}});if(error)throw error;if(!data.session)setMessage("Account created. Check your email to confirm your address, then sign in.");else setMessage("Your account is ready.")}else{const {error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error}}catch(err:any){setMessage(err.message||"Unable to authenticate.")}finally{setBusy(false)}}
+ const [session,setSession]=useState<any>(null);
+ const [loading,setLoading]=useState(true);
+ const [username,setUsername]=useState("Goku");
+ const [password,setPassword]=useState("");
+ const [busy,setBusy]=useState(false);
+ const [message,setMessage]=useState("");
+
+ useEffect(()=>{
+  if(!supabase){setLoading(false);return}
+  let active=true;
+  supabase.auth.getSession().then(({data})=>{if(active){setSession(data.session);setLoading(false)}});
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,nextSession)=>setSession(nextSession));
+  return()=>{active=false;subscription.unsubscribe()};
+ },[]);
+
+ async function submit(e:React.FormEvent){
+  e.preventDefault();
+  if(!supabase)return;
+  setBusy(true);setMessage("");
+  try{
+   const response=await fetch("/api/login",{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({username,password})
+   });
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(result.error||"Unable to sign in. Check your username and password.");
+   const {error}=await supabase.auth.setSession({
+    access_token:result.access_token,
+    refresh_token:result.refresh_token
+   });
+   if(error)throw error;
+  }catch(err:any){
+   setMessage(err.message||"Unable to sign in. Please try again.");
+  }finally{setBusy(false)}
+ }
+
  if(loading)return <div className="auth-shell"><div className="auth-card"><LoaderCircle className="spin"/> Loading secure workspace…</div></div>;
  if(session)return <CloudWorkspace session={session}/>;
- return <main className="auth-shell"><section className="auth-card"><div className="auth-brand"><b>G</b><span>GARMENT<small>PROFIT TRACKER</small></span></div><div className="auth-kicker"><LockKeyhole size={14}/> PRIVATE BUSINESS WORKSPACE</div><h1>{mode==="login"?"Welcome back.":"Create your workspace."}</h1><p className="auth-copy">Manage supplier deliveries, payments and expected profit securely from any device.</p>{!supabase?<div className="auth-alert">Supabase configuration is missing. Check the Vercel Preview environment variables.</div>:<form onSubmit={submit}>{mode==="signup"&&<label>Your name<input value={displayName} onChange={e=>setDisplayName(e.target.value)} required/></label>}<label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required autoComplete="email"/></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} minLength={8} required autoComplete={mode==="login"?"current-password":"new-password"}/></label>{message&&<div className="auth-alert">{message}</div>}<button className="action wide" disabled={busy}>{busy?<LoaderCircle className="spin" size={17}/>:<ArrowRight size={17}/>} {mode==="login"?"Sign in":"Create account"}</button></form>}<button className="auth-switch" onClick={()=>{setMode(mode==="login"?"signup":"login");setMessage("")}}>{mode==="login"?"New here? Create an account":"Already have an account? Sign in"}</button><div className="auth-security"><ShieldCheck size={15}/> Your records are protected by database access rules.</div></section><p className="auth-foot">GARMENT PROFIT TRACKER · ETB</p></main>
+ return <main className="auth-shell"><section className="auth-card">
+  <div className="auth-brand"><b>G</b><span>GARMENT<small>PROFIT TRACKER</small></span></div>
+  <div className="auth-kicker"><LockKeyhole size={14}/> PRIVATE BUSINESS WORKSPACE</div>
+  <h1>Welcome back.</h1>
+  <p className="auth-copy">Sign in to manage supplier deliveries, payments and expected profit.</p>
+  {!supabase?<div className="auth-alert">Supabase configuration is missing. Check the Vercel Preview environment variables.</div>:<form onSubmit={submit}>
+   <label>Username<input value={username} onChange={e=>setUsername(e.target.value)} required autoComplete="username" autoCapitalize="none"/></label>
+   <label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} minLength={8} required autoComplete="current-password"/></label>
+   {message&&<div className="auth-alert" role="alert">{message}</div>}
+   <button className="action wide" disabled={busy||!username.trim()||!password}>{busy?<LoaderCircle className="spin" size={17}/>:<ArrowRight size={17}/>} Sign in</button>
+  </form>}
+  <div className="auth-security"><ShieldCheck size={15}/> Private access · Your business records remain protected.</div>
+ </section><p className="auth-foot">GARMENT PROFIT TRACKER · ETB</p></main>
 }
