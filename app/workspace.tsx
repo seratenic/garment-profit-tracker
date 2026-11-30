@@ -57,21 +57,24 @@ export default function CloudWorkspace({session}:{session:any}){
    const selectedLines=allLines.filter((l:any)=>deliveryById.has(l.delivery_id));
    const supplierLabel=selectedSupplierId?(suppliers.find(s=>s.id===selectedSupplierId)?.name||"Supplier"):"All suppliers";
    const workbook=XLSX.utils.book_new();
-   const monthStart=(value:string)=>{const d=new Date(value+"T00:00:00");return new Date(d.getFullYear(),d.getMonth(),1)};
-   const excelDate=(value:string)=>new Date(value+"T00:00:00");
+   // Excel stores dates as day serials. Build them from the ISO date parts in UTC
+   // so browser timezone offsets cannot shift a delivery into the previous/next day.
+   const excelSerial=(year:number,month:number,day:number)=>Math.floor(Date.UTC(year,month-1,day)/86400000)+25569;
+   const excelDate=(value:string)=>{const [y,m,d]=String(value).slice(0,10).split("-").map(Number);return excelSerial(y,m,d)};
+   const monthStart=(value:string)=>{const [y,m]=String(value).slice(0,10).split("-").map(Number);return excelSerial(y,m,1)};
    const deliveryRows:any[][]=[["Date","Month","Item","CODE","Qty","Unit price","Line total","Notes"]];
    selectedLines.forEach((l:any)=>{
-    const d:any=deliveryById.get(l.delivery_id),row=deliveryRows.length+1;
-    deliveryRows.push([excelDate(d.delivery_date),{f:`IF(A${row}="","",DATE(YEAR(A${row}),MONTH(A${row}),1))`},l.original_item_name,l.original_item_code??"",Number(l.pieces),Number(l.buy_price_per_piece),{f:`IF(E${row}="","",E${row}*F${row})`},l.source_row?sourceNotes.get(String(l.source_row))||d.notes||"":d.notes||""]);
+    const d:any=deliveryById.get(l.delivery_id);
+    deliveryRows.push([excelDate(d.delivery_date),monthStart(d.delivery_date),l.original_item_name,l.original_item_code??"",Number(l.pieces),Number(l.buy_price_per_piece),{f:`IF(E${deliveryRows.length+1}="","",E${deliveryRows.length+1}*F${deliveryRows.length+1})`},l.source_row?sourceNotes.get(String(l.source_row))||d.notes||"":d.notes||""]);
    });
    const paymentRows:any[][]=[["Date","Month","Amount","Notes"]];
-   selectedPayments.forEach((p:any)=>{const row=paymentRows.length+1;paymentRows.push([excelDate(p.payment_date),{f:`IF(A${row}="","",DATE(YEAR(A${row}),MONTH(A${row}),1))`},Number(p.amount),p.notes||""])});
+   selectedPayments.forEach((p:any)=>{paymentRows.push([excelDate(p.payment_date),monthStart(p.payment_date),Number(p.amount),p.notes||""])});
    const dates=[...selectedDeliveries.map((d:any)=>d.delivery_date),...selectedPayments.map((p:any)=>p.payment_date)].filter(Boolean).sort();
    const first=dates.length?monthStart(dates[0]):monthStart(new Date().toISOString().slice(0,10));
    const last=dates.length?monthStart(dates[dates.length-1]):first;
-   const months:number[]=[];for(let d=new Date(first);d<=last;d=new Date(d.getFullYear(),d.getMonth()+1,1))months.push(d.getTime());
+   const months:number[]=[];if(dates.length){const [fy,fm]=String(dates[0]).slice(0,10).split("-").map(Number);const [ly,lm]=String(dates[dates.length-1]).slice(0,10).split("-").map(Number);for(let y=fy,m=fm;y<ly||(y===ly&&m<=lm);){months.push(excelSerial(y,m,1));m++;if(m===13){m=1;y++}}}else months.push(first);
    const summary:any[][]=[["HAMID account summary"],["Metric","Value"],["Total goods received",{f:`SUM(Deliveries!G2:G${Math.max(2,deliveryRows.length)})`}],["Total payments made",{f:`SUM(Payments!C2:C${Math.max(2,paymentRows.length)})`}],["Balance ",{f:"B4-B3"}],[],["Month","Goods received","Payments made","Net (paid minus received)","Cumulative balance"]];
-   months.forEach((t,i)=>{const row=8+i;summary.push([new Date(t),{f:`SUMIFS(Deliveries!$G$2:$G$${Math.max(2,deliveryRows.length)},Deliveries!$B$2:$B$${Math.max(2,deliveryRows.length)},A${row})`},{f:`SUMIFS(Payments!$C$2:$C$${Math.max(2,paymentRows.length)},Payments!$B$2:$B$${Math.max(2,paymentRows.length)},A${row})`},{f:`C${row}-B${row}`},{f:`SUM(D$8:D${row})`}])});
+   months.forEach((t,i)=>{const row=8+i;summary.push([t,{f:`SUMIFS(Deliveries!$G$2:$G$${Math.max(2,deliveryRows.length)},Deliveries!$B$2:$B$${Math.max(2,deliveryRows.length)},A${row})`},{f:`SUMIFS(Payments!$C$2:$C$${Math.max(2,paymentRows.length)},Payments!$B$2:$B$${Math.max(2,paymentRows.length)},A${row})`},{f:`C${row}-B${row}`},{f:`SUM(D$8:D${row})`}])});
    const flags:any[][]=[["Sheet","Source row","DATE","Issue"]];
    const allowedBatches=new Set(selectedDeliveries.map((d:any)=>d.import_batch_id).filter(Boolean));
    allBatches.filter((b:any)=>b.status==="confirmed"&&(!selectedSupplierId||allowedBatches.has(b.id))).forEach((b:any)=>(Array.isArray(b.flags)?b.flags:[]).forEach((f:any)=>flags.push([f.Sheet??f.sheet??"",f["Source row"]??f.source_row??"",f.DATE??f.date??"",f.Issue??f.issue??""])));
