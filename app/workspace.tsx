@@ -3,7 +3,7 @@ import {useCallback,useEffect,useState} from "react";
 import {supabase} from "@/lib/supabase";
 import HistoricalImport from "./import-panel";
 import {LayoutDashboard,Truck,Package,Wallet,ChartNoAxesCombined,Plus,LogOut,RefreshCw,AlertCircle,X,Download} from "lucide-react";
-import * as XLSX from "xlsx";
+import * as XLSX from "xlsx-js-style";
 type Supplier={id:string;name:string};type Product={id:string;name:string};type Line={id:string;original_item_name:string;original_item_code:string|null;source_row:number|null;source_sheet:string|null;pieces:number;buy_price_per_piece:number;expected_sell_price_per_piece:number|null;purchase_cost:number;expected_revenue:number|null;expected_profit:number|null};type Delivery={id:string;delivery_date:string;supplier_id:string;reference:string|null;notes:string|null;import_batch_id:string|null;suppliers:{name:string}|null;delivery_lines:Line[]};type Payment={id:string;supplier_id:string;payment_date:string;amount:number;notes:string|null;source_row:number|null;source_sheet:string|null};
 const money=(n:number)=>new Intl.NumberFormat("en-ET",{style:"currency",currency:"ETB",maximumFractionDigits:2}).format(n),dateLabel=(d:string)=>new Date(d+"T00:00:00").toLocaleDateString("en-GB");
 export default function CloudWorkspace({session}:{session:any}){
@@ -56,7 +56,7 @@ export default function CloudWorkspace({session}:{session:any}){
    const deliveryById=new Map(selectedDeliveries.map((d:any)=>[d.id,d]));
    const selectedLines=allLines.filter((l:any)=>deliveryById.has(l.delivery_id));
    const supplierLabel=selectedSupplierId?(suppliers.find(s=>s.id===selectedSupplierId)?.name||"Supplier"):"All suppliers";
-   const workbook=new XLSX.WorkBook();
+   const workbook=XLSX.utils.book_new();
    const monthStart=(value:string)=>{const d=new Date(value+"T00:00:00");return new Date(d.getFullYear(),d.getMonth(),1)};
    const excelDate=(value:string)=>new Date(value+"T00:00:00");
    const deliveryRows:any[][]=[["Date","Month","Item","CODE","Qty","Unit price","Line total","Notes"]];
@@ -76,7 +76,7 @@ export default function CloudWorkspace({session}:{session:any}){
    const allowedBatches=new Set(selectedDeliveries.map((d:any)=>d.import_batch_id).filter(Boolean));
    allBatches.filter((b:any)=>b.status==="confirmed"&&(!selectedSupplierId||allowedBatches.has(b.id))).forEach((b:any)=>(Array.isArray(b.flags)?b.flags:[]).forEach((f:any)=>flags.push([f.Sheet??f.sheet??"",f["Source row"]??f.source_row??"",f.DATE??f.date??"",f.Issue??f.issue??""])));
    const makeSheet=(rows:any[][],widths:number[],headerRow:number)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=widths.map(wch=>({wch}));const range=XLSX.utils.decode_range(ws["!ref"]||"A1");for(let c=0;c<=range.e.c;c++){const cell=ws[XLSX.utils.encode_cell({r:headerRow-1,c})];if(cell)cell.s={fill:{patternType:"solid",fgColor:{rgb:"1F3864"}},font:{bold:true,color:{rgb:"FFFFFF"}},alignment:{vertical:"center",wrapText:true}}}return ws};
-   const summarySheet=makeSheet(summary,[52,20,20,30,22],7),deliveriesSheet=makeSheet(deliveryRows,[12,11,34,12,9,12,16,26],1),paymentsSheet=makeSheet(paymentRows,[12,11,18,30],1),flagsSheet=makeSheet(flags,[12,14,24,46],1);
+   const summarySheet=makeSheet(summary,[52,20,20,30,22],7),deliveriesSheet=makeSheet(deliveryRows,[12,11,34,12,9,12,16,26],1),paymentsSheet=makeSheet(paymentRows,[12,11,18,30],1),flagsSheet=makeSheet(flags,[12,14,24,46],1);const styleHeader=(ws:any,row:number,lastCol:number)=>{for(let c=0;c<lastCol;c++){const cell=ws[XLSX.utils.encode_cell({r:row-1,c})];if(cell)cell.s={fill:{patternType:"solid",fgColor:{rgb:"1F3864"}},font:{bold:true,color:{rgb:"FFFFFF"}},alignment:{vertical:"center",wrapText:true}}}};styleHeader(summarySheet,2,2);styleHeader(summarySheet,7,5);
    // Preserve the original workbook's dark navy header, white bold text, and numeric/date formats.
    for(let r=1;r<summary.length;r++)for(let c=1;c<5;c++){const cell=summarySheet[XLSX.utils.encode_cell({r,c})];if(cell&&c>0)cell.z=c===0?"mmm yyyy":'#,##0.00;[Red](#,##0.00)'}
    for(let r=1;r<deliveryRows.length;r++){for(const c of [0,1]){const cell=deliveriesSheet[XLSX.utils.encode_cell({r,c})];if(cell)cell.z=c===0?"dd-mmm-yyyy":"mmm yyyy"}for(const c of [5,6]){const cell=deliveriesSheet[XLSX.utils.encode_cell({r,c})];if(cell)cell.z='#,##0.00'} }
