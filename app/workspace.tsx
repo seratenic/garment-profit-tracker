@@ -18,69 +18,75 @@ export default function CloudWorkspace({session}:{session:any}){
  async function addPayment(e:React.FormEvent){e.preventDefault();if(!supabase||!vendor)return;setBusy(true);const {error}=await supabase.from("supplier_payments").insert({user_id:uid,supplier_id:vendor,payment_date:payDate,amount:Number(payAmount)});if(error)setError(error.message);else{setPayAmount("");setModal("");await load()}setBusy(false)}
 
  async function exportWorkbook(){
-  const selectedSupplier=exportSupplier==="all"?null:suppliers.find(s=>s.id===exportSupplier)||null;
-  const selectedDeliveries=deliveries.filter(d=>!selectedSupplier||d.supplier_id===selectedSupplier.id);
-  const selectedPayments=payments.filter(p=>!selectedSupplier||p.supplier_id===selectedSupplier.id);
-  const selectedLines=selectedDeliveries.flatMap(d=>d.delivery_lines.map(l=>({...l,delivery:d})));
-  const supplierLabel=selectedSupplier?.name||"All suppliers";
-  const workbook=XLSX.utils.book_new();
-  const monthStart=(value:string)=>{const d=new Date(value+"T00:00:00");return new Date(d.getFullYear(),d.getMonth(),1)};
-  const asExcelDate=(value:string|Date)=>value instanceof Date?value:new Date(value+"T00:00:00");
-  const deliveryRows:any[][]=[["Date","Month","Item","CODE","Qty","Unit price","Line total","Notes"]];
-  selectedLines.forEach(({delivery:d,...l})=>{
-   const row=deliveryRows.length+1;
-   deliveryRows.push([asExcelDate(d.delivery_date),{f:`IF(A${row}="","",DATE(YEAR(A${row}),MONTH(A${row}),1))`},l.original_item_name,l.original_item_code||"",Number(l.pieces),Number(l.buy_price_per_piece),{f:`IF(E${row}="","",E${row}*F${row})`},d.notes||""]);
-  });
-  const paymentRows:any[][]=[["Date","Month","Amount","Notes"]];
-  selectedPayments.forEach(p=>{
-   const row=paymentRows.length+1;
-   paymentRows.push([asExcelDate(p.payment_date),{f:`IF(A${row}="","",DATE(YEAR(A${row}),MONTH(A${row}),1))`},Number(p.amount),p.notes||""]);
-  });
-  const minDateValues=[...selectedDeliveries.map(d=>d.delivery_date),...selectedPayments.map(p=>p.payment_date)].filter(Boolean).sort();
-  const minMonth=minDateValues.length?monthStart(minDateValues[0]):new Date(new Date().getFullYear(),new Date().getMonth(),1);
-  const maxMonth=minDateValues.length?monthStart(minDateValues[minDateValues.length-1]):minMonth;
-  const months:number[]=[];for(let d=new Date(minMonth);d<=maxMonth;d=new Date(d.getFullYear(),d.getMonth()+1,1))months.push(d.getTime());
-  const summary:any[][]=[
-   ["HAMID account summary"],
-   ["Metric","Value"],
-   ["Total goods received",{f:"SUM(Deliveries!G2:G2000)"}],
-   ["Total payments made",{f:"SUM(Payments!C2:C1999)"}],
-   ["Balance ",{f:"B4-B3"}],
-   [],
-   ["Month","Goods received","Payments made","Net (paid minus received)","Cumulative balance"]
-  ];
-  months.forEach((timestamp,index)=>{
-   const row=8+index;
-   summary.push([new Date(timestamp),{f:`SUMIFS(Deliveries!$G$2:$G$2000,Deliveries!$B$2:$B$2000,A${row})`},{f:`SUMIFS(Payments!$C$2:$C$1999,Payments!$B$2:$B$1999,A${row})`},{f:`C${row}-B${row}`},{f:`SUM(D$8:D${row})`}]);
-  });
-  const flags:any[][]=[["Sheet","Source row","DATE","Issue"]];
+  if(!supabase)return;
+  setBusy(true);setError("");
   try{
-   const {data}=await supabase!.from("import_batches").select("id,flags").eq("status","confirmed");
-   const allowedBatchIds=new Set(selectedDeliveries.map(d=>d.import_batch_id).filter(Boolean));
-   (data||[]).filter((b:any)=>!selectedSupplier||allowedBatchIds.has(b.id)).forEach((b:any)=>{
-    (Array.isArray(b.flags)?b.flags:[]).forEach((flag:any)=>{
-     flags.push([flag.Sheet??flag.sheet??"",flag["Source row"]??flag.source_row??"",flag.DATE??flag.date??"",flag.Issue??flag.issue??""]);
-    });
+   const selectedSupplierId=exportSupplier==="all"?null:exportSupplier;
+   const fetchAll=async(table:string,columns:string,orderColumn:string)=>{
+    const result:any[]=[];
+    for(let offset=0;;offset+=500){
+     let q=supabase!.from(table).select(columns).order(orderColumn,{ascending:true}).range(offset,offset+499);
+     if(table==="deliveries"||table==="supplier_payments"||table==="import_source_rows"||table==="import_batches")q=q.eq("user_id",uid);
+     const page=await q;
+     if(page.error)throw page.error;
+     result.push(...(page.data||[]));
+     if(!page.data||page.data.length<500)break;
+    }
+    return result;
+   };
+   const [allDeliveries,allPayments,allBatches,allSourceRows]=await Promise.all([
+    fetchAll("deliveries","id,delivery_date,supplier_id,reference,notes,import_batch_id","delivery_date"),
+    fetchAll("supplier_payments","id,supplier_id,payment_date,amount,notes,source_row,source_sheet","payment_date"),
+    fetchAll("import_batches","id,flags,status","created_at"),
+    fetchAll("import_source_rows","import_batch_id,sheet_name,source_row,source_values","source_row")
+   ]);
+   const selectedDeliveries=allDeliveries.filter((d:any)=>!selectedSupplierId||d.supplier_id===selectedSupplierId);
+   const selectedPayments=allPayments.filter((p:any)=>!selectedSupplierId||p.supplier_id===selectedSupplierId);
+   const deliveryIds=selectedDeliveries.map((d:any)=>d.id);
+   const allLines:any[]=[];
+   for(let offset=0;;offset+=500){
+    if(!deliveryIds.length)break;
+    const page=await supabase.from("delivery_lines").select("id,delivery_id,original_item_name,original_item_code,source_row,source_sheet,pieces,buy_price_per_piece,expected_sell_price_per_piece,purchase_cost,expected_revenue,expected_profit").in("delivery_id",deliveryIds).order("id",{ascending:true}).range(offset,offset+499);
+    if(page.error)throw page.error;
+    allLines.push(...(page.data||[]));
+    if(!page.data||page.data.length<500)break;
+   }
+   const sourceNotes=new Map<string,string>();
+   allSourceRows.forEach((r:any)=>{if(String(r.sheet_name).toLowerCase()==="deliveries"&&r.source_values){const key=String(r.source_row);const note=r.source_values.notes;if(note!==null&&note!==undefined&&String(note)!=="")sourceNotes.set(key,String(note))}});
+   const deliveryById=new Map(selectedDeliveries.map((d:any)=>[d.id,d]));
+   const selectedLines=allLines.filter((l:any)=>deliveryById.has(l.delivery_id));
+   const supplierLabel=selectedSupplierId?(suppliers.find(s=>s.id===selectedSupplierId)?.name||"Supplier"):"All suppliers";
+   const workbook=new XLSX.WorkBook();
+   const monthStart=(value:string)=>{const d=new Date(value+"T00:00:00");return new Date(d.getFullYear(),d.getMonth(),1)};
+   const excelDate=(value:string)=>new Date(value+"T00:00:00");
+   const deliveryRows:any[][]=[["Date","Month","Item","CODE","Qty","Unit price","Line total","Notes"]];
+   selectedLines.forEach((l:any)=>{
+    const d:any=deliveryById.get(l.delivery_id),row=deliveryRows.length+1;
+    deliveryRows.push([excelDate(d.delivery_date),{f:`IF(A${row}="","",DATE(YEAR(A${row}),MONTH(A${row}),1))`},l.original_item_name,l.original_item_code??"",Number(l.pieces),Number(l.buy_price_per_piece),{f:`IF(E${row}="","",E${row}*F${row})`},l.source_row?sourceNotes.get(String(l.source_row))||d.notes||"":d.notes||""]);
    });
-  }catch(e){console.warn("Could not load source flags for export",e)}
-  const summarySheet=XLSX.utils.aoa_to_sheet(summary);
-  const deliveriesSheet=XLSX.utils.aoa_to_sheet(deliveryRows);
-  const paymentsSheet=XLSX.utils.aoa_to_sheet(paymentRows);
-  const flagsSheet=XLSX.utils.aoa_to_sheet(flags);
-  summarySheet["!cols"]=[{wch:52},{wch:20},{wch:20},{wch:30},{wch:22}];
-  deliveriesSheet["!cols"]=[{wch:12},{wch:11},{wch:34},{wch:12},{wch:9},{wch:12},{wch:16},{wch:26}];
-  paymentsSheet["!cols"]=[{wch:12},{wch:11},{wch:18},{wch:30}];
-  flagsSheet["!cols"]=[{wch:16},{wch:14},{wch:18},{wch:46}];
-  summarySheet["!autofilter"]={ref:`A7:E${Math.max(7,summary.length)}`};
-  deliveriesSheet["!autofilter"]={ref:`A1:H${Math.max(1,deliveryRows.length)}`};
-  paymentsSheet["!autofilter"]={ref:`A1:D${Math.max(1,paymentRows.length)}`};
-  flagsSheet["!autofilter"]={ref:`A1:D${Math.max(1,flags.length)}`};
-  XLSX.utils.book_append_sheet(workbook,summarySheet,"Summary");
-  XLSX.utils.book_append_sheet(workbook,deliveriesSheet,"Deliveries");
-  XLSX.utils.book_append_sheet(workbook,paymentsSheet,"Payments");
-  XLSX.utils.book_append_sheet(workbook,flagsSheet,"Flags");
-  const safeName=supplierLabel.replace(/[^a-z0-9-_]+/gi,"_").replace(/^_+|_+$/g,"")||"export";
-  XLSX.writeFile(workbook,`HAMID_DAO_${safeName}_${new Date().toISOString().slice(0,10)}.xlsx`);
+   const paymentRows:any[][]=[["Date","Month","Amount","Notes"]];
+   selectedPayments.forEach((p:any)=>{const row=paymentRows.length+1;paymentRows.push([excelDate(p.payment_date),{f:`IF(A${row}="","",DATE(YEAR(A${row}),MONTH(A${row}),1))`},Number(p.amount),p.notes||""])});
+   const dates=[...selectedDeliveries.map((d:any)=>d.delivery_date),...selectedPayments.map((p:any)=>p.payment_date)].filter(Boolean).sort();
+   const first=dates.length?monthStart(dates[0]):monthStart(new Date().toISOString().slice(0,10));
+   const last=dates.length?monthStart(dates[dates.length-1]):first;
+   const months:number[]=[];for(let d=new Date(first);d<=last;d=new Date(d.getFullYear(),d.getMonth()+1,1))months.push(d.getTime());
+   const summary:any[][]=[["HAMID account summary"],["Metric","Value"],["Total goods received",{f:`SUM(Deliveries!G2:G${Math.max(2,deliveryRows.length)})`}],["Total payments made",{f:`SUM(Payments!C2:C${Math.max(2,paymentRows.length)})`}],["Balance ",{f:"B4-B3"}],[],["Month","Goods received","Payments made","Net (paid minus received)","Cumulative balance"]];
+   months.forEach((t,i)=>{const row=8+i;summary.push([new Date(t),{f:`SUMIFS(Deliveries!$G$2:$G$${Math.max(2,deliveryRows.length)},Deliveries!$B$2:$B$${Math.max(2,deliveryRows.length)},A${row})`},{f:`SUMIFS(Payments!$C$2:$C$${Math.max(2,paymentRows.length)},Payments!$B$2:$B$${Math.max(2,paymentRows.length)},A${row})`},{f:`C${row}-B${row}`},{f:`SUM(D$8:D${row})`}])});
+   const flags:any[][]=[["Sheet","Source row","DATE","Issue"]];
+   const allowedBatches=new Set(selectedDeliveries.map((d:any)=>d.import_batch_id).filter(Boolean));
+   allBatches.filter((b:any)=>b.status==="confirmed"&&(!selectedSupplierId||allowedBatches.has(b.id))).forEach((b:any)=>(Array.isArray(b.flags)?b.flags:[]).forEach((f:any)=>flags.push([f.Sheet??f.sheet??"",f["Source row"]??f.source_row??"",f.DATE??f.date??"",f.Issue??f.issue??""])));
+   const makeSheet=(rows:any[][],widths:number[],headerRow:number)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=widths.map(wch=>({wch}));const range=XLSX.utils.decode_range(ws["!ref"]||"A1");for(let c=0;c<=range.e.c;c++){const cell=ws[XLSX.utils.encode_cell({r:headerRow-1,c})];if(cell)cell.s={fill:{patternType:"solid",fgColor:{rgb:"1F3864"}},font:{bold:true,color:{rgb:"FFFFFF"}},alignment:{vertical:"center",wrapText:true}}}return ws};
+   const summarySheet=makeSheet(summary,[52,20,20,30,22],7),deliveriesSheet=makeSheet(deliveryRows,[12,11,34,12,9,12,16,26],1),paymentsSheet=makeSheet(paymentRows,[12,11,18,30],1),flagsSheet=makeSheet(flags,[12,14,24,46],1);
+   // Preserve the original workbook's dark navy header, white bold text, and numeric/date formats.
+   for(let r=1;r<summary.length;r++)for(let c=1;c<5;c++){const cell=summarySheet[XLSX.utils.encode_cell({r,c})];if(cell&&c>0)cell.z=c===0?"mmm yyyy":'#,##0.00;[Red](#,##0.00)'}
+   for(let r=1;r<deliveryRows.length;r++){for(const c of [0,1]){const cell=deliveriesSheet[XLSX.utils.encode_cell({r,c})];if(cell)cell.z=c===0?"dd-mmm-yyyy":"mmm yyyy"}for(const c of [5,6]){const cell=deliveriesSheet[XLSX.utils.encode_cell({r,c})];if(cell)cell.z='#,##0.00'} }
+   for(let r=1;r<paymentRows.length;r++){const a=paymentsSheet[XLSX.utils.encode_cell({r, c:0})],b=paymentsSheet[XLSX.utils.encode_cell({r,c:1})],c=paymentsSheet[XLSX.utils.encode_cell({r,c:2})];if(a)a.z="dd-mmm-yyyy";if(b)b.z="mmm yyyy";if(c)c.z='#,##0.00'}
+   summarySheet["!freeze"]={xSplit:0,ySplit:7};deliveriesSheet["!freeze"]={xSplit:0,ySplit:1};paymentsSheet["!freeze"]={xSplit:0,ySplit:1};
+   deliveriesSheet["!autofilter"]={ref:`A1:H${Math.max(1,deliveryRows.length)}`};paymentsSheet["!autofilter"]={ref:`A1:D${Math.max(1,paymentRows.length)}`};
+   XLSX.utils.book_append_sheet(workbook,summarySheet,"Summary");XLSX.utils.book_append_sheet(workbook,deliveriesSheet,"Deliveries");XLSX.utils.book_append_sheet(workbook,paymentsSheet,"Payments");XLSX.utils.book_append_sheet(workbook,flagsSheet,"Flags");
+   const safeName=supplierLabel.replace(/[^a-z0-9-_]+/gi,"_").replace(/^_+|_+$/g,"")||"export";
+   XLSX.writeFile(workbook,`HAMID_DAO_${safeName}_${new Date().toISOString().slice(0,10)}.xlsx`);
+  }catch(e:any){setError("Excel export failed: "+(e?.message||"Unknown error"))}finally{setBusy(false)}
  }
  const nav=[["Overview",LayoutDashboard],["Deliveries",Truck],["Products",Package],["Suppliers",Wallet],["Profit",ChartNoAxesCombined],["Import",Truck],["Export",Download]] as const;
  return <main className="app"><aside><div className="logo"><b>G</b><span>GARMENT<small>PROFIT TRACKER</small></span></div><p className="muted">WORKSPACE</p>{nav.map(([n,I])=><button key={n} className={tab===n?"nav active":"nav"} onClick={()=>setTab(n)}><I size={18}/>{n}</button>)}<button className="nav signout" onClick={()=>supabase?.auth.signOut()}><LogOut size={17}/>Sign out</button><div className="local">● Secure cloud data</div></aside>
