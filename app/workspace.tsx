@@ -4,11 +4,11 @@ import {supabase} from "@/lib/supabase";
 import HistoricalImport from "./import-panel";
 import {LayoutDashboard,Truck,Package,Wallet,ChartNoAxesCombined,Plus,LogOut,RefreshCw,AlertCircle,X,Download} from "lucide-react";
 import * as XLSX from "xlsx";
-type Supplier={id:string;name:string};type Product={id:string;name:string};type Line={id:string;original_item_name:string;pieces:number;buy_price_per_piece:number;expected_sell_price_per_piece:number|null;purchase_cost:number;expected_revenue:number|null;expected_profit:number|null};type Delivery={id:string;delivery_date:string;supplier_id:string;suppliers:{name:string}|null;delivery_lines:Line[]};type Payment={id:string;supplier_id:string;payment_date:string;amount:number};
+type Supplier={id:string;name:string};type Product={id:string;name:string};type Line={id:string;original_item_name:string;original_item_code:string|null;source_row:number|null;source_sheet:string|null;pieces:number;buy_price_per_piece:number;expected_sell_price_per_piece:number|null;purchase_cost:number;expected_revenue:number|null;expected_profit:number|null};type Delivery={id:string;delivery_date:string;supplier_id:string;reference:string|null;notes:string|null;import_batch_id:string|null;suppliers:{name:string}|null;delivery_lines:Line[]};type Payment={id:string;supplier_id:string;payment_date:string;amount:number;notes:string|null;source_row:number|null;source_sheet:string|null};
 const money=(n:number)=>new Intl.NumberFormat("en-ET",{style:"currency",currency:"ETB",maximumFractionDigits:2}).format(n),dateLabel=(d:string)=>new Date(d+"T00:00:00").toLocaleDateString("en-GB");
 export default function CloudWorkspace({session}:{session:any}){
  const uid=session.user.id,[tab,setTab]=useState("Overview"),[exportSupplier,setExportSupplier]=useState("all"),[suppliers,setSuppliers]=useState<Supplier[]>([]),[products,setProducts]=useState<Product[]>([]),[deliveries,setDeliveries]=useState<Delivery[]>([]),[payments,setPayments]=useState<Payment[]>([]),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[modal,setModal]=useState(""),[supplierName,setSupplierName]=useState(""),[productName,setProductName]=useState(""),[vendor,setVendor]=useState(""),[payAmount,setPayAmount]=useState(""),[payDate,setPayDate]=useState(new Date().toLocaleDateString("en-CA")),[deliveryDate,setDeliveryDate]=useState(new Date().toLocaleDateString("en-CA")),[rows,setRows]=useState([{product:"",name:"",pieces:"",buy:"",sell:""}]);
- const load=useCallback(async()=>{if(!supabase)return;setLoading(true);setError("");const [s,p,d,pa]=await Promise.all([supabase.from("suppliers").select("id,name").order("name"),supabase.from("products").select("id,name").order("name"),supabase.from("deliveries").select("id,delivery_date,supplier_id").order("delivery_date",{ascending:false}),supabase.from("supplier_payments").select("id,supplier_id,payment_date,amount").order("payment_date",{ascending:false})]);const baseErr=s.error||p.error||d.error||pa.error;if(baseErr){setError(baseErr.message);setLoading(false);return}const deliveryIds=(d.data||[]).map(x=>x.id);const allLines:any[]=[];if(deliveryIds.length){for(let offset=0;;offset+=500){const page=await supabase.from("delivery_lines").select("id,delivery_id,original_item_name,pieces,buy_price_per_piece,expected_sell_price_per_piece,purchase_cost,expected_revenue,expected_profit").in("delivery_id",deliveryIds).order("id",{ascending:true}).range(offset,offset+499);if(page.error){setError(page.error.message);setLoading(false);return}allLines.push(...(page.data||[]));if(!page.data||page.data.length<500)break}}const supplierById=new Map((s.data||[]).map(x=>[x.id,x.name]));const linesByDelivery=new Map<string,Line[]>();for(const line of allLines){const bucket=linesByDelivery.get(line.delivery_id)||[];bucket.push(line as Line);linesByDelivery.set(line.delivery_id,bucket)}setSuppliers(s.data||[]);setProducts(p.data||[]);setDeliveries((d.data||[]).map(x=>({...x,suppliers:supplierById.has(x.supplier_id)?{name:supplierById.get(x.supplier_id)!}:null,delivery_lines:linesByDelivery.get(x.id)||[]})) as Delivery[]);setPayments(pa.data||[]);setLoading(false)},[]);
+ const load=useCallback(async()=>{if(!supabase)return;setLoading(true);setError("");const [s,p,d,pa]=await Promise.all([supabase.from("suppliers").select("id,name").order("name"),supabase.from("products").select("id,name").order("name"),supabase.from("deliveries").select("id,delivery_date,supplier_id,reference,notes,import_batch_id").order("delivery_date",{ascending:false}),supabase.from("supplier_payments").select("id,supplier_id,payment_date,amount,notes,source_row,source_sheet").order("payment_date",{ascending:false})]);const baseErr=s.error||p.error||d.error||pa.error;if(baseErr){setError(baseErr.message);setLoading(false);return}const deliveryIds=(d.data||[]).map(x=>x.id);const allLines:any[]=[];if(deliveryIds.length){for(let offset=0;;offset+=500){const page=await supabase.from("delivery_lines").select("id,delivery_id,original_item_name,original_item_code,source_row,source_sheet,pieces,buy_price_per_piece,expected_sell_price_per_piece,purchase_cost,expected_revenue,expected_profit").in("delivery_id",deliveryIds).order("id",{ascending:true}).range(offset,offset+499);if(page.error){setError(page.error.message);setLoading(false);return}allLines.push(...(page.data||[]));if(!page.data||page.data.length<500)break}}const supplierById=new Map((s.data||[]).map(x=>[x.id,x.name]));const linesByDelivery=new Map<string,Line[]>();for(const line of allLines){const bucket=linesByDelivery.get(line.delivery_id)||[];bucket.push(line as Line);linesByDelivery.set(line.delivery_id,bucket)}setSuppliers(s.data||[]);setProducts(p.data||[]);setDeliveries((d.data||[]).map(x=>({...x,suppliers:supplierById.has(x.supplier_id)?{name:supplierById.get(x.supplier_id)!}:null,delivery_lines:linesByDelivery.get(x.id)||[]})) as Delivery[]);setPayments(pa.data||[]);setLoading(false)},[]);
  useEffect(()=>{load()},[load]);
  const lines=deliveries.flatMap(d=>d.delivery_lines||[]),purchase=lines.reduce((a,l)=>a+Number(l.purchase_cost),0),revenue=lines.reduce((a,l)=>a+(l.expected_revenue===null?0:Number(l.expected_revenue)),0),profit=lines.reduce((a,l)=>a+(l.expected_profit===null?0:Number(l.expected_profit)),0),pending=lines.filter(l=>l.expected_sell_price_per_piece===null).length,paid=payments.reduce((a,p)=>a+Number(p.amount),0);
  const balance=(id:string)=>deliveries.filter(d=>d.supplier_id===id).flatMap(d=>d.delivery_lines||[]).reduce((a,l)=>a+Number(l.purchase_cost),0)-payments.filter(p=>p.supplier_id===id).reduce((a,p)=>a+Number(p.amount),0);const balanceLabel=(amount:number)=>amount>0?"You owe this supplier":amount<0?"This supplier owes you":"Settled";const netBalance=purchase-paid;const netBalanceLabel=netBalance>0?"You owe suppliers":netBalance<0?"Suppliers owe you":"All supplier accounts settled";
@@ -17,48 +17,70 @@ export default function CloudWorkspace({session}:{session:any}){
  async function addDelivery(e:React.FormEvent){e.preventDefault();if(!supabase||!vendor)return;setBusy(true);setError("");const {data:h,error:he}=await supabase.from("deliveries").insert({user_id:uid,supplier_id:vendor,delivery_date:deliveryDate}).select("id").single();if(he||!h){setError(he?.message||"Could not save delivery");setBusy(false);return}const payload=rows.filter(r=>r.name.trim()&&Number(r.pieces)>0).map(r=>({user_id:uid,delivery_id:h.id,product_id:r.product||null,original_item_name:r.name.trim(),pieces:Number(r.pieces),buy_price_per_piece:Number(r.buy),expected_sell_price_per_piece:r.sell===""?null:Number(r.sell)}));const {error}=await supabase.from("delivery_lines").insert(payload);if(error){await supabase.from("deliveries").delete().eq("id",h.id);setError(error.message)}else{setRows([{product:"",name:"",pieces:"",buy:"",sell:""}]);setModal("");await load()}setBusy(false)}
  async function addPayment(e:React.FormEvent){e.preventDefault();if(!supabase||!vendor)return;setBusy(true);const {error}=await supabase.from("supplier_payments").insert({user_id:uid,supplier_id:vendor,payment_date:payDate,amount:Number(payAmount)});if(error)setError(error.message);else{setPayAmount("");setModal("");await load()}setBusy(false)}
 
- function exportWorkbook(){
+ async function exportWorkbook(){
   const selectedSupplier=exportSupplier==="all"?null:suppliers.find(s=>s.id===exportSupplier)||null;
   const selectedDeliveries=deliveries.filter(d=>!selectedSupplier||d.supplier_id===selectedSupplier.id);
   const selectedPayments=payments.filter(p=>!selectedSupplier||p.supplier_id===selectedSupplier.id);
   const selectedLines=selectedDeliveries.flatMap(d=>d.delivery_lines.map(l=>({...l,delivery:d})));
-  const totalPurchases=selectedLines.reduce((sum,l)=>sum+Number(l.purchase_cost),0);
-  const totalPayments=selectedPayments.reduce((sum,p)=>sum+Number(p.amount),0);
-  const expectedRevenue=selectedLines.reduce((sum,l)=>sum+(l.expected_revenue===null?0:Number(l.expected_revenue)),0);
-  const expectedProfit=selectedLines.reduce((sum,l)=>sum+(l.expected_profit===null?0:Number(l.expected_profit)),0);
-  const pendingLines=selectedLines.filter(l=>l.expected_sell_price_per_piece===null);
   const supplierLabel=selectedSupplier?.name||"All suppliers";
   const workbook=XLSX.utils.book_new();
-  const summary=[
-   {Metric:"Export scope",Value:supplierLabel},
-   {Metric:"Deliveries",Value:selectedDeliveries.length},
-   {Metric:"Delivery lines",Value:selectedLines.length},
-   {Metric:"Total pieces",Value:selectedLines.reduce((sum,l)=>sum+Number(l.pieces),0)},
-   {Metric:"Purchase total (ETB)",Value:totalPurchases},
-   {Metric:"Payments total (ETB)",Value:totalPayments},
-   {Metric:totalPurchases-totalPayments>0?"You owe supplier(s) (ETB)":totalPurchases-totalPayments<0?"Supplier(s) owe you (ETB)":"Settled balance (ETB)",Value:Math.abs(totalPurchases-totalPayments)},
-   {Metric:"Expected revenue (ETB)",Value:expectedRevenue},
-   {Metric:"Expected profit (ETB)",Value:expectedProfit},
-   {Metric:"Lines pending selling price",Value:pendingLines.length},
-   {Metric:"Important",Value:"Expected figures are projections, not actual sales. Pending selling prices are excluded from expected revenue and profit."}
+  const monthStart=(value:string)=>{const d=new Date(value+"T00:00:00");return new Date(d.getFullYear(),d.getMonth(),1)};
+  const asExcelDate=(value:string|Date)=>value instanceof Date?value:new Date(value+"T00:00:00");
+  const deliveryRows:any[][]=[["Date","Month","Item","CODE","Qty","Unit price","Line total","Notes"]];
+  selectedLines.forEach(({delivery:d,...l})=>{
+   const row=deliveryRows.length+1;
+   deliveryRows.push([asExcelDate(d.delivery_date),{f:`IF(A${row}="","",DATE(YEAR(A${row}),MONTH(A${row}),1))`},l.original_item_name,l.original_item_code||"",Number(l.pieces),Number(l.buy_price_per_piece),{f:`IF(E${row}="","",E${row}*F${row})`},d.notes||""]);
+  });
+  const paymentRows:any[][]=[["Date","Month","Amount","Notes"]];
+  selectedPayments.forEach(p=>{
+   const row=paymentRows.length+1;
+   paymentRows.push([asExcelDate(p.payment_date),{f:`IF(A${row}="","",DATE(YEAR(A${row}),MONTH(A${row}),1))`},Number(p.amount),p.notes||""]);
+  });
+  const minDateValues=[...selectedDeliveries.map(d=>d.delivery_date),...selectedPayments.map(p=>p.payment_date)].filter(Boolean).sort();
+  const minMonth=minDateValues.length?monthStart(minDateValues[0]):new Date(new Date().getFullYear(),new Date().getMonth(),1);
+  const maxMonth=minDateValues.length?monthStart(minDateValues[minDateValues.length-1]):minMonth;
+  const months:number[]=[];for(let d=new Date(minMonth);d<=maxMonth;d=new Date(d.getFullYear(),d.getMonth()+1,1))months.push(d.getTime());
+  const summary:any[][]=[
+   ["HAMID account summary"],
+   ["Metric","Value"],
+   ["Total goods received",{f:"SUM(Deliveries!G2:G2000)"}],
+   ["Total payments made",{f:"SUM(Payments!C2:C1999)"}],
+   ["Balance ",{f:"B4-B3"}],
+   [],
+   ["Month","Goods received","Payments made","Net (paid minus received)","Cumulative balance"]
   ];
-  const deliveryRows=selectedLines.map(({delivery:d,...l})=>({
-   Date:d.delivery_date,Supplier:d.suppliers?.name||"Unknown supplier",Item:l.original_item_name,
-   Pieces:Number(l.pieces),"Buy price / pc (ETB)":Number(l.buy_price_per_piece),
-   "Purchase cost (ETB)":Number(l.purchase_cost),
-   "Expected sell price / pc (ETB)":l.expected_sell_price_per_piece===null?"Pending":Number(l.expected_sell_price_per_piece),
-   "Expected revenue (ETB)":l.expected_revenue===null?"Pending":Number(l.expected_revenue),
-   "Expected profit (ETB)":l.expected_profit===null?"Pending":Number(l.expected_profit),
-   Status:l.expected_sell_price_per_piece===null?"Pending selling price":"Priced"
-  }));
-  const paymentRows=selectedPayments.map(p=>({Date:p.payment_date,Supplier:suppliers.find(s=>s.id===p.supplier_id)?.name||"Unknown supplier","Amount (ETB)":Number(p.amount)}));
-  const flagRows=pendingLines.map(({delivery:d,...l})=>({Date:d.delivery_date,Supplier:d.suppliers?.name||"Unknown supplier",Item:l.original_item_name,Pieces:Number(l.pieces),"Buy price / pc (ETB)":Number(l.buy_price_per_piece),Issue:"Expected selling price is missing",Status:"Pending"}));
-  XLSX.utils.book_append_sheet(workbook,XLSX.utils.json_to_sheet(summary),"Summary");
-  XLSX.utils.book_append_sheet(workbook,XLSX.utils.json_to_sheet(deliveryRows.length?deliveryRows:[{Note:"No delivery records for this selection"}]),"Deliveries");
-  XLSX.utils.book_append_sheet(workbook,XLSX.utils.json_to_sheet(paymentRows.length?paymentRows:[{Note:"No payment records for this selection"}]),"Payments");
-  XLSX.utils.book_append_sheet(workbook,XLSX.utils.json_to_sheet(flagRows.length?flagRows:[{Note:"No outstanding data flags"}]),"Flags");
+  months.forEach((timestamp,index)=>{
+   const row=8+index;
+   summary.push([new Date(timestamp),{f:`SUMIFS(Deliveries!$G$2:$G$2000,Deliveries!$B$2:$B$2000,A${row})`},{f:`SUMIFS(Payments!$C$2:$C$1999,Payments!$B$2:$B$1999,A${row})`},{f:`C${row}-B${row}`},{f:`SUM(D$8:D${row})`}]);
+  });
+  const flags:any[][]=[["Sheet","Source row","DATE","Issue"]];
+  try{
+   const {data}=await supabase!.from("import_batches").select("id,flags").eq("status","confirmed");
+   const allowedBatchIds=new Set(selectedDeliveries.map(d=>d.import_batch_id).filter(Boolean));
+   (data||[]).filter((b:any)=>!selectedSupplier||allowedBatchIds.has(b.id)).forEach((b:any)=>{
+    (Array.isArray(b.flags)?b.flags:[]).forEach((flag:any)=>{
+     flags.push([flag.Sheet??flag.sheet??"",flag["Source row"]??flag.source_row??"",flag.DATE??flag.date??"",flag.Issue??flag.issue??""]);
+    });
+   });
+  }catch(e){console.warn("Could not load source flags for export",e)}
+  const summarySheet=XLSX.utils.aoa_to_sheet(summary);
+  const deliveriesSheet=XLSX.utils.aoa_to_sheet(deliveryRows);
+  const paymentsSheet=XLSX.utils.aoa_to_sheet(paymentRows);
+  const flagsSheet=XLSX.utils.aoa_to_sheet(flags);
+  summarySheet["!cols"]=[{wch:52},{wch:20},{wch:20},{wch:30},{wch:22}];
+  deliveriesSheet["!cols"]=[{wch:12},{wch:11},{wch:34},{wch:12},{wch:9},{wch:12},{wch:16},{wch:26}];
+  paymentsSheet["!cols"]=[{wch:12},{wch:11},{wch:18},{wch:30}];
+  flagsSheet["!cols"]=[{wch:16},{wch:14},{wch:18},{wch:46}];
+  summarySheet["!autofilter"]={ref:`A7:E${Math.max(7,summary.length)}`};
+  deliveriesSheet["!autofilter"]={ref:`A1:H${Math.max(1,deliveryRows.length)}`};
+  paymentsSheet["!autofilter"]={ref:`A1:D${Math.max(1,paymentRows.length)}`};
+  flagsSheet["!autofilter"]={ref:`A1:D${Math.max(1,flags.length)}`};
+  XLSX.utils.book_append_sheet(workbook,summarySheet,"Summary");
+  XLSX.utils.book_append_sheet(workbook,deliveriesSheet,"Deliveries");
+  XLSX.utils.book_append_sheet(workbook,paymentsSheet,"Payments");
+  XLSX.utils.book_append_sheet(workbook,flagsSheet,"Flags");
   const safeName=supplierLabel.replace(/[^a-z0-9-_]+/gi,"_").replace(/^_+|_+$/g,"")||"export";
-  XLSX.writeFile(workbook,`Garment_Profit_${safeName}_${new Date().toISOString().slice(0,10)}.xlsx`);
+  XLSX.writeFile(workbook,`HAMID_DAO_${safeName}_${new Date().toISOString().slice(0,10)}.xlsx`);
  }
  const nav=[["Overview",LayoutDashboard],["Deliveries",Truck],["Products",Package],["Suppliers",Wallet],["Profit",ChartNoAxesCombined],["Import",Truck],["Export",Download]] as const;
  return <main className="app"><aside><div className="logo"><b>G</b><span>GARMENT<small>PROFIT TRACKER</small></span></div><p className="muted">WORKSPACE</p>{nav.map(([n,I])=><button key={n} className={tab===n?"nav active":"nav"} onClick={()=>setTab(n)}><I size={18}/>{n}</button>)}<button className="nav signout" onClick={()=>supabase?.auth.signOut()}><LogOut size={17}/>Sign out</button><div className="local">● Secure cloud data</div></aside>
