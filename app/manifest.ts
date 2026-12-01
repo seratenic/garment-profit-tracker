@@ -16,7 +16,7 @@ export default function manifest(): MetadataRoute.Manifest {
     categories: ["business", "finance", "productivity"],
     icons: [
       {
-        src: "/icon",
+        src: "/icon-192",
         sizes: "192x192",
         type: "image/png",
         purpose: "any",
