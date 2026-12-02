@@ -49,12 +49,14 @@ export default function CloudWorkspace({session}:{session:any}){
    const selectedPayments=allPayments.filter((p:any)=>!selectedSupplierId||p.supplier_id===selectedSupplierId).sort((a:any,b:any)=>String(a.payment_date).localeCompare(String(b.payment_date))||String(a.created_at||"").localeCompare(String(b.created_at||""))||Number(a.source_row||0)-Number(b.source_row||0));
    const deliveryIds=selectedDeliveries.map((d:any)=>d.id);
    const allLines:any[]=[];
-   for(let offset=0;;offset+=500){
-    if(!deliveryIds.length)break;
-    const page=await supabase.from("delivery_lines").select("id,delivery_id,original_item_name,original_item_code,source_row,source_sheet,pieces,buy_price_per_piece,expected_sell_price_per_piece,purchase_cost,expected_revenue,expected_profit").in("delivery_id",deliveryIds).order("id",{ascending:true}).range(offset,offset+499);
-    if(page.error)throw page.error;
-    allLines.push(...(page.data||[]));
-    if(!page.data||page.data.length<500)break;
+   for(let i=0;i<deliveryIds.length;i+=100){
+    const batchIds=deliveryIds.slice(i,i+100);
+    for(let offset=0;;offset+=500){
+     const page=await supabase.from("delivery_lines").select("id,delivery_id,original_item_name,original_item_code,source_row,source_sheet,pieces,buy_price_per_piece,expected_sell_price_per_piece,purchase_cost,expected_revenue,expected_profit").in("delivery_id",batchIds).order("id",{ascending:true}).range(offset,offset+499);
+     if(page.error)throw page.error;
+     allLines.push(...(page.data||[]));
+     if(!page.data||page.data.length<500)break;
+    }
    }
    const sourceNotes=new Map<string,string>();
    allSourceRows.forEach((r:any)=>{if(String(r.sheet_name).toLowerCase()==="deliveries"&&r.source_values){const key=String(r.source_row);const note=r.source_values.notes;if(note!==null&&note!==undefined&&String(note)!=="")sourceNotes.set(key,String(note))}});
