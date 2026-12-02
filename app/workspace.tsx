@@ -48,15 +48,24 @@ export default function CloudWorkspace({session}:{session:any}){
    const selectedDeliveries=allDeliveries.filter((d:any)=>!selectedSupplierId||d.supplier_id===selectedSupplierId).sort((a:any,b:any)=>String(a.delivery_date).localeCompare(String(b.delivery_date))||String(a.created_at||"").localeCompare(String(b.created_at||"")));
    const selectedPayments=allPayments.filter((p:any)=>!selectedSupplierId||p.supplier_id===selectedSupplierId).sort((a:any,b:any)=>String(a.payment_date).localeCompare(String(b.payment_date))||String(a.created_at||"").localeCompare(String(b.created_at||""))||Number(a.source_row||0)-Number(b.source_row||0));
    const deliveryIds=selectedDeliveries.map((d:any)=>d.id);
+   const lineBatches:string[][]=[];
+   for(let i=0;i<deliveryIds.length;i+=100)lineBatches.push(deliveryIds.slice(i,i+100));
    const allLines:any[]=[];
-   for(let i=0;i<deliveryIds.length;i+=100){
-    const batchIds=deliveryIds.slice(i,i+100);
+   // Fetch a few independent delivery-ID batches concurrently. Each batch still
+   // paginates fully, so exports remain complete beyond Supabase's row limit.
+   const readLineBatch=async(batchIds:string[])=>{
+    const batchLines:any[]=[];
     for(let offset=0;;offset+=500){
      const page=await supabase.from("delivery_lines").select("id,delivery_id,original_item_name,original_item_code,source_row,source_sheet,pieces,buy_price_per_piece,expected_sell_price_per_piece,purchase_cost,expected_revenue,expected_profit").in("delivery_id",batchIds).order("id",{ascending:true}).range(offset,offset+499);
      if(page.error)throw page.error;
-     allLines.push(...(page.data||[]));
+     batchLines.push(...(page.data||[]));
      if(!page.data||page.data.length<500)break;
     }
+    return batchLines;
+   };
+   for(let i=0;i<lineBatches.length;i+=4){
+    const completed=await Promise.all(lineBatches.slice(i,i+4).map(readLineBatch));
+    for(const batchLines of completed)allLines.push(...batchLines);
    }
    const sourceNotes=new Map<string,string>();
    allSourceRows.forEach((r:any)=>{if(String(r.sheet_name).toLowerCase()==="deliveries"&&r.source_values){const key=String(r.source_row);const note=r.source_values.notes;if(note!==null&&note!==undefined&&String(note)!=="")sourceNotes.set(key,String(note))}});
