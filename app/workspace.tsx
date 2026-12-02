@@ -23,7 +23,8 @@ export default function CloudWorkspace({session}:{session:any}){
 
 
  async function exportWorkbook(){
-  if(!supabase)return;
+  const client=supabase;
+  if(!client)return;
   setBusy(true);setError("");
   try{
    const selectedSupplierId=exportSupplier==="all"?null:exportSupplier;
@@ -56,7 +57,7 @@ export default function CloudWorkspace({session}:{session:any}){
    const readLineBatch=async(batchIds:string[])=>{
     const batchLines:any[]=[];
     for(let offset=0;;offset+=500){
-     const page=await supabase.from("delivery_lines").select("id,delivery_id,original_item_name,original_item_code,source_row,source_sheet,pieces,buy_price_per_piece,expected_sell_price_per_piece,purchase_cost,expected_revenue,expected_profit").in("delivery_id",batchIds).order("id",{ascending:true}).range(offset,offset+499);
+     const page=await client.from("delivery_lines").select("id,delivery_id,original_item_name,original_item_code,source_row,source_sheet,pieces,buy_price_per_piece,expected_sell_price_per_piece,purchase_cost,expected_revenue,expected_profit").in("delivery_id",batchIds).order("id",{ascending:true}).range(offset,offset+499);
      if(page.error)throw page.error;
      batchLines.push(...(page.data||[]));
      if(!page.data||page.data.length<500)break;
