@@ -122,7 +122,7 @@ export default function CloudWorkspace({session}:{session:any}){
    deliveriesSheet["!autofilter"]={ref:`A1:H${Math.max(1,deliveryRows.length)}`};paymentsSheet["!autofilter"]={ref:`A1:D${Math.max(1,paymentRows.length)}`};
    XLSX.utils.book_append_sheet(workbook,summarySheet,"Summary");XLSX.utils.book_append_sheet(workbook,deliveriesSheet,"Deliveries");XLSX.utils.book_append_sheet(workbook,paymentsSheet,"Payments");XLSX.utils.book_append_sheet(workbook,flagsSheet,"Flags");
    const safeName=supplierLabel.replace(/[^a-z0-9-_]+/gi,"_").replace(/^_+|_+$/g,"")||"export";
-   XLSX.writeFile(workbook,`HAMID_DAO_${safeName}_${new Date().toISOString().slice(0,10)}.xlsx`);
+   XLSX.writeFile(workbook,`HAMID_${safeName}.xlsx`);
   }catch(e:any){setError("Excel export failed: "+(e?.message||"Unknown error"))}finally{setBusy(false)}
  }
  const nav=[["Overview",LayoutDashboard],["Deliveries",Truck],["Products",Package],["Suppliers",Wallet],["Payments",Wallet],["Profit",ChartNoAxesCombined],["Import",Truck],["Export",Download]] as const;
