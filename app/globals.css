@@ -125,3 +125,81 @@
  .more-sheet-handle{display:none}
  .nav-badge{right:12px}
 }
+
+/* ===== Design refresh: readable type, stronger contrast, 44px tap targets ===== */
+body{font-size:14px;line-height:1.45}
+.metric b,.row strong,.supplier>strong,.payment-card-head>strong,.product-total-stats strong,.supplier-line,.line,.preview,.import-stats b,.supplier-profit-row b{font-variant-numeric:tabular-nums}
+.logo small{font-size:11px}
+.muted{font-size:11px;color:#9aa8bb}
+.nav{font-size:14px;min-height:46px}
+.local{font-size:12px}
+header small{font-size:12px;color:#5b6678}
+h1{font-size:30px}
+.action{min-height:44px;font-size:14px;padding:0 18px}
+.secondary{min-height:44px;font-size:14px}
+.refresh{width:44px;height:44px}
+.balance-owe{color:#8a4a1c!important}.balance-credit{color:#1f6b4a!important}.balance-settled{color:#4a5568!important}
+.metrics:not(.three):not(.supplier-metrics){grid-template-columns:1.3fr 1fr 1fr 1fr}
+.metrics:not(.three):not(.supplier-metrics) .metric:nth-child(3){order:-1;background:#101c35;border-color:#101c35;color:#fff;padding:22px}
+.metrics:not(.three):not(.supplier-metrics) .metric:nth-child(3) small{color:#d7bd7e;font-weight:700;letter-spacing:1.3px;text-transform:uppercase}
+.metrics:not(.three):not(.supplier-metrics) .metric:nth-child(3) b{font-size:34px;color:#fff}
+.metrics:not(.three):not(.supplier-metrics) .metric:nth-child(3) span{color:#c3ccd9}
+.metric{padding:20px}
+.metric small{font-size:12px;color:#5b6678}
+.metric b{font-size:26px}
+.metric span{font-size:12px;color:#5b6678}
+.card h3{font-size:17px}
+.row{font-size:14px;padding:14px 0}
+.row small{font-size:12.5px;color:#5b6678}
+.row strong{font-size:14px}
+.notice b{font-size:13px}.notice small{font-size:12px;color:#5b6678}
+input,select{height:44px;font-size:14px}
+.supplier h3{font-size:17px}
+.supplier p{display:inline-block;margin:14px 0 8px;padding:5px 10px;border-radius:99px;font:700 12px 'DM Sans',sans-serif}
+.supplier p.balance-owe{background:#fdf0e6}.supplier p.balance-credit{background:#e6f3ec}.supplier p.balance-settled{background:#eef0f3}
+.supplier>strong{font-size:22px;display:block}
+.supplier small{font-size:12px;color:#5b6678}
+.supplier-open,.link{color:#7a5d1e;font-size:13px}
+.actions button{font-size:13px;min-height:40px}
+.empty{font-size:14px;color:#5b6678}
+.line{font-size:13px}
+.owe-card{margin-bottom:14px}
+.modal label{font-size:13px;color:#4a5568}
+.formrow input,.formrow select{font-size:13px}
+.preview{font-size:13px}
+.back-button{font-size:14px;color:#5b6678;min-height:44px}
+.supplier-detail-heading small{font-size:11px;color:#7a5d1e}
+.supplier-detail-heading h2{font-size:24px}
+.supplier-detail-heading p{font-size:13px;color:#5b6678}
+.supplier-line{font-size:13px}.supplier-line small{font-size:12px;color:#5b6678}
+.supplier-profit-row{font-size:14px;color:#4a5568}
+.supplier-section-tabs button{font-size:14px;color:#4a5568}
+.record-actions button{font-size:13px;min-height:40px;padding:0 12px}
+.payment-history-heading small{font-size:13px;color:#5b6678}
+.payment-history-heading>span{font-size:12px;color:#7a5d1e}
+.payment-card-head b{font-size:15px}.payment-card-head small{font-size:12.5px;color:#5b6678}.payment-card-head>strong{font-size:16px}
+.payment-note>span{font-size:11px;color:#7a5d1e}
+.payment-note-empty{font-size:13px;color:#5b6678}
+.optional-label{font-size:11px}.field-hint{font-size:12px}
+.pending-prices-copy b{font-size:14px}.pending-prices-copy small{font-size:12.5px;color:#5b6678}.pending-prices-card>button{font-size:13px}
+.product-grid small,.product-lookup>small,.product-total-stats small,.product-total-foot{font-size:12px;color:#5b6678}
+.product-lookup label{font-size:13px}.product-total-stats strong{font-size:17px}
+.import-title p{font-size:13px;color:#5b6678}
+.import-panel>label:not(.file-drop),.export-panel>label{font-size:13px}
+.file-drop b{font-size:14px}.file-drop span{font-size:12px;color:#5b6678}
+.import-stats small{font-size:12px;color:#5b6678}.import-stats b{font-size:20px}
+.import-totals,.import-preview>b,.import-preview>div,.import-success{font-size:13px}
+.more-item{font-size:15px;min-height:56px}.more-group h3,.more-sheet-head small{font-size:11px;color:#7a5d1e}.more-count{font-size:11px}
+.auth-kicker{font-size:11px;color:#7a5d1e}.auth-copy{font-size:14px;color:#5b6678}.auth-card label{font-size:13px}.auth-card input{font-size:15px}.auth-switch{font-size:13px;color:#7a5d1e}.auth-security{font-size:12px;color:#5b6678}.auth-foot{font-size:11px;color:#5b6678}
+@media(max-width:900px){.metrics:not(.three):not(.supplier-metrics){grid-template-columns:repeat(2,1fr)}.metrics:not(.three):not(.supplier-metrics) .metric:nth-child(3){grid-column:1/-1}}
+@media(max-width:650px){
+ h1{font-size:24px}
+ .nav-label{font-size:11px;letter-spacing:0}
+ .nav svg{width:20px;height:20px}
+ .metric{padding:14px}.metric b{font-size:19px}
+ .metrics:not(.three):not(.supplier-metrics) .metric:nth-child(3) b{font-size:28px}
+ .record-actions button,.actions button{min-height:44px}
+ .line,.supplier-line{font-size:13px}.supplier-line small{font-size:12px}
+ .head-actions .action{font-size:13px}
+ footer{font-size:11px}
+}
