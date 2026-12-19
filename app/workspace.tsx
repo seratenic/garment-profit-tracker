@@ -193,7 +193,7 @@ export default function CloudWorkspace({session}:{session:any}){
 }
 function DeliveryForm({suppliers,products,productNames,deliveries,initialRows,vendor,onVendorChange,deliveryDate,onDateChange,busy,editing,onSave}:{suppliers:Supplier[];products:Product[];productNames:string[];deliveries:Delivery[];initialRows:DeliveryDraftRow[];vendor:string;onVendorChange:(v:string)=>void;deliveryDate:string;onDateChange:(v:string)=>void;busy:boolean;editing:boolean;onSave:(e:React.FormEvent,rows:DeliveryDraftRow[])=>void}){
  const [rows,setRows]=useState<DeliveryDraftRow[]>(initialRows);
- const normalize=(value:string)=>value.trim().replace(/\\s+/g," ").toLocaleLowerCase();
+ const normalize=(value:string)=>value.trim().replace(/\s+/g," ").toLocaleLowerCase();
  const productByName=useMemo(()=>new Map(products.map(p=>[normalize(p.name),p])),[products]);
  function previousPrices(name:string,supplierId:string){
   if(!name.trim()||!supplierId)return null;
