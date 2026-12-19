@@ -195,23 +195,30 @@ function DeliveryForm({suppliers,products,productNames,deliveries,nameMerges,ini
  const [rows,setRows]=useState<DeliveryDraftRow[]>(initialRows);
  const normalize=(value:string)=>value.trim().replace(/\s+/g," ").toLocaleLowerCase();
  const productByName=useMemo(()=>new Map(products.map(p=>[normalize(p.name),p])),[products]);
- function previousPrices(name:string,supplierId:string,productId?:string){
-   if(!name.trim()||!supplierId)return null;
-   const key=normalize(name);
-   const aliases=new Set([key]);
-   for(const merge of nameMerges){
-    const canonical=normalize(merge.canonical_name),alias=normalize(merge.alias_name);
-    if(canonical===key||alias===key){aliases.add(canonical);aliases.add(alias)}
+ function previousPrices(name:string,_supplierId:string,productId?:string){
+    if(!name.trim())return null;
+    const key=normalize(name);
+    const aliases=new Set([key]);
+    let expanded=true;
+    while(expanded){
+     expanded=false;
+     for(const merge of nameMerges){
+      const canonical=normalize(merge.canonical_name),alias=normalize(merge.alias_name);
+      if(aliases.has(canonical)&&!aliases.has(alias)){aliases.add(alias);expanded=true}
+      if(aliases.has(alias)&&!aliases.has(canonical)){aliases.add(canonical);expanded=true}
+     }
+    }
+    // Prices come from the newest delivery containing this product, regardless of supplier.
+    const newestFirst=[...deliveries].sort((a,b)=>b.delivery_date.localeCompare(a.delivery_date));
+    for(const delivery of newestFirst){
+     const line=(delivery.delivery_lines||[]).find(item=>
+      (!!productId&&item.product_id===productId)||aliases.has(normalize(item.original_item_name))
+     );
+     if(line)return {buy:String(line.buy_price_per_piece??""),sell:line.expected_sell_price_per_piece===null?"":String(line.expected_sell_price_per_piece)};
+    }
+    return null;
    }
-   // Match the stable product ID first; fall back to the saved name and approved aliases.
-   for(const delivery of deliveries){
-    if(delivery.supplier_id!==supplierId)continue;
-    const line=delivery.delivery_lines.find(item=>(!!productId&&item.product_id===productId)||aliases.has(normalize(item.original_item_name)));
-    if(line)return {buy:String(line.buy_price_per_piece??""),sell:line.expected_sell_price_per_piece===null?"":String(line.expected_sell_price_per_piece)};
-   }
-   return null;
-  }
-  function updateProductName(index:number,name:string){
+   function updateProductName(index:number,name:string){
    const match=productByName.get(normalize(name));
    const prices=editing?null:previousPrices(name,vendor,match?.id);
    setRows(current=>current.map((row,i)=>i===index?{...row,name,product:match?.id||"",...(editing?{}:{buy:prices?.buy??"",sell:prices?.sell??""})}:row));
@@ -236,7 +243,7 @@ function DeliveryForm({suppliers,products,productNames,deliveries,nameMerges,ini
    <input placeholder="Buy / pc" type="number" min="0" step="0.01" value={r.buy} onChange={e=>setRows(v=>v.map((x,j)=>j===i?{...x,buy:e.target.value}:x))} required/>
    <input placeholder="Sell / pc (optional)" type="number" min="0" step="0.01" value={r.sell} onChange={e=>setRows(v=>v.map((x,j)=>j===i?{...x,sell:e.target.value}:x))}/>
   </div>)}
-  <div className="notice"><AlertCircle/><div><b>Previous prices are filled automatically.</b><small>For an existing item from this supplier, the latest buying and selling prices are reused. Enter prices only for a new item or when either price changes. Missing selling prices stay Pending.</small></div></div>
+  <div className="notice"><AlertCircle/><div><b>Previous prices are filled automatically.</b><small>For an existing item, the buying and selling prices from its most recent delivery are reused, regardless of supplier. Enter prices only for a new item or when either price changes. Missing selling prices stay Pending.</small></div></div>
   <button className="action wide" disabled={busy||!suppliers.length}>{editing?"Update delivery":"Save delivery"}</button>
  </form>
 }
