@@ -186,27 +186,52 @@ export default function CloudWorkspace({session}:{session:any}){
  {modal==="bulk-price"&&<form onSubmit={previewBulkPrice}><p className="muted">Update every past delivery line with the exact product code. This does not set default prices for future deliveries.</p><label>Product code</label><div style={{position:"relative"}}><input value={bulkCode} onFocus={()=>setBulkSuggestionOpen(true)} onChange={e=>{setBulkCode(e.target.value.toUpperCase());setBulkSelectedName(null);setBulkMatches(null);setBulkSuggestionOpen(true)}} placeholder="Type a code or product name (e.g. TS001)" maxLength={40} autoComplete="off" required/>{bulkSuggestionOpen&&bulkCode.trim()&&<div style={{position:"absolute",zIndex:30,top:"100%",left:0,right:0,maxHeight:240,overflowY:"auto",background:"white",border:"1px solid #d9dce3",borderRadius:10,boxShadow:"0 10px 24px rgba(0,0,0,.12)"}}>{filteredBulkSuggestions.length?filteredBulkSuggestions.map(item=><button key={item.code} type="button" onClick={()=>{setBulkCode(item.code||item.name);setBulkSelectedName(item.code?null:item.name);setBulkMatches(null);setBulkSuggestionOpen(false)}} style={{display:"flex",width:"100%",flexDirection:"column",alignItems:"flex-start",gap:3,padding:"10px 12px",border:0,borderBottom:"1px solid #eef0f3",background:"white",textAlign:"left",cursor:"pointer"}}><b style={{color:"#17243b"}}>{item.code||"NO PRODUCT CODE"}</b><span style={{fontSize:12,color:"#586174"}}>{item.name||"Historical product"}</span><small style={{color:"#7b8494"}}>{item.count} historical lines · {item.pieces.toLocaleString()} pcs</small></button>):<div style={{padding:12,fontSize:13,color:"#687386"}}>No matching coded products in historical deliveries.</div>}</div>}</div><small>Suggestions use the main name for merged products. Selecting it applies prices to every original name in that merged group, across all historical pieces. Product-code pricing remains exact.</small><label>Buying price per piece (ETB)</label><input type="number" min="0" step="0.01" value={bulkBuy} onChange={e=>{setBulkBuy(e.target.value);setBulkMatches(null)}} required/><label>Selling price per piece (ETB)</label><input type="number" min="0" step="0.01" value={bulkSell} onChange={e=>{setBulkSell(e.target.value);setBulkMatches(null)}} required/><button className="action wide" type="submit" disabled={busy}>Check matching past deliveries</button>{bulkMatches&&<div className="notice"><AlertCircle/><div><b>{bulkMatches.count} historical delivery lines · {bulkMatches.pieces.toLocaleString()} pieces</b><small>{bulkSelectedName?"All original names merged under "+bulkSelectedName:"Only records with code "+bulkCode.trim().toUpperCase()} will change. The prices apply to every matching historical piece and recalculate totals. Future deliveries remain manually priced.</small></div></div>}{bulkMatches&&bulkMatches.count>0&&<button className="action wide" type="button" onClick={applyBulkPrice} disabled={busy}>Apply to {bulkMatches.count} historical lines</button>}</form>}
  {modal==="supplier"&&<form onSubmit={addSupplier}><label>Supplier name</label><input value={supplierName} onChange={e=>setSupplierName(e.target.value)} required/><button className="action wide" disabled={busy}>Save supplier</button></form>}
  {modal==="product"&&<form onSubmit={addProduct}><label>Product name or code</label><input value={productName} onChange={e=>setProductName(e.target.value)} required/><label>Category (optional)</label><input value={productCategory} onChange={e=>setProductCategory(e.target.value)} placeholder="e.g. Hoodies, 2PC Sets, T-shirts"/><small>Use the same category name for every design in that garment group.</small><button className="action wide" disabled={busy}>Save product</button></form>}
- {(modal==="delivery"||modal==="edit-delivery")&&<DeliveryForm suppliers={suppliers} products={products} productNames={deliveryProductNames} initialRows={rows} vendor={vendor} onVendorChange={setVendor} deliveryDate={deliveryDate} onDateChange={setDeliveryDate} busy={busy} editing={!!editDeliveryId} onSave={addDelivery}/>}
+ {(modal==="delivery"||modal==="edit-delivery")&&<DeliveryForm suppliers={suppliers} products={products} productNames={deliveryProductNames} deliveries={deliveries} initialRows={rows} vendor={vendor} onVendorChange={setVendor} deliveryDate={deliveryDate} onDateChange={setDeliveryDate} busy={busy} editing={!!editDeliveryId} onSave={addDelivery}/>}
  {(modal==="payment"||modal==="edit-payment")&&<form onSubmit={addPayment}><label>Supplier</label><select value={vendor} onChange={e=>setVendor(e.target.value)} required><option value="">Select supplier</option>{suppliers.map(s=><option value={s.id} key={s.id}>{s.name}</option>)}</select><label>Payment date</label><input type="date" value={payDate} onChange={e=>setPayDate(e.target.value)} required/><label>Amount ETB</label><input type="number" min="0.01" step="0.01" value={payAmount} onChange={e=>setPayAmount(e.target.value)} required/><label>Payment narrative <span className="optional-label">OPTIONAL</span></label><textarea className="payment-note-input" value={payNote} onChange={e=>setPayNote(e.target.value)} rows={4} maxLength={500} placeholder="What was this payment for? Add a short note..."/><small className="field-hint">This note will appear directly in the payment history.</small><button className="action wide" disabled={busy}>{editPaymentId?"Update payment":"Save payment"}</button></form>}
  </div></div>}
  </main>
 }
-function DeliveryForm({suppliers,products,productNames,initialRows,vendor,onVendorChange,deliveryDate,onDateChange,busy,editing,onSave}:{suppliers:Supplier[];products:Product[];productNames:string[];initialRows:DeliveryDraftRow[];vendor:string;onVendorChange:(v:string)=>void;deliveryDate:string;onDateChange:(v:string)=>void;busy:boolean;editing:boolean;onSave:(e:React.FormEvent,rows:DeliveryDraftRow[])=>void}){
+function DeliveryForm({suppliers,products,productNames,deliveries,initialRows,vendor,onVendorChange,deliveryDate,onDateChange,busy,editing,onSave}:{suppliers:Supplier[];products:Product[];productNames:string[];deliveries:Delivery[];initialRows:DeliveryDraftRow[];vendor:string;onVendorChange:(v:string)=>void;deliveryDate:string;onDateChange:(v:string)=>void;busy:boolean;editing:boolean;onSave:(e:React.FormEvent,rows:DeliveryDraftRow[])=>void}){
  const [rows,setRows]=useState<DeliveryDraftRow[]>(initialRows);
- const productByName=useMemo(()=>new Map(products.map(p=>[p.name.trim().replace(/\\s+/g," ").toLocaleLowerCase(),p])),[products]);
+ const normalize=(value:string)=>value.trim().replace(/\s+/g," ").toLocaleLowerCase();
+ const productByName=useMemo(()=>new Map(products.map(p=>[normalize(p.name),p])),[products]);
+ function previousPrices(name:string,supplierId:string){
+  if(!name.trim()||!supplierId)return null;
+  const key=normalize(name);
+  // Deliveries are loaded newest first, so the first exact supplier/product match is the latest saved price.
+  for(const delivery of deliveries){
+   if(delivery.supplier_id!==supplierId)continue;
+   const line=delivery.delivery_lines.find(item=>normalize(item.original_item_name)===key);
+   if(line)return {buy:String(line.buy_price_per_piece??""),sell:line.expected_sell_price_per_piece===null?"":String(line.expected_sell_price_per_piece)};
+  }
+  return null;
+ }
+ function updateProductName(index:number,name:string){
+  const match=productByName.get(normalize(name));
+  const prices=editing?null:previousPrices(name,vendor);
+  setRows(current=>current.map((row,i)=>i===index?{...row,name,product:match?.id||"",...(editing?{}:{buy:prices?.buy??"",sell:prices?.sell??""})}:row));
+ }
+ function changeSupplier(supplierId:string){
+  onVendorChange(supplierId);
+  if(editing)return;
+  setRows(current=>current.map(row=>{
+   const prices=previousPrices(row.name,supplierId);
+   return {...row,...(row.name.trim()?{buy:prices?.buy??"",sell:prices?.sell??""}:{})};
+  }));
+ }
  return <form onSubmit={e=>onSave(e,rows)}>
-  <label>Supplier</label><select value={vendor} onChange={e=>onVendorChange(e.target.value)} required><option value="">Select supplier</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>
+  <label>Supplier</label><select value={vendor} onChange={e=>changeSupplier(e.target.value)} required><option value="">Select supplier</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>
   <label>Delivery date</label><input type="date" value={deliveryDate} onChange={e=>onDateChange(e.target.value)} required/>
   <div className="linehead"><b>Product lines</b><button type="button" className="link" onClick={()=>setRows(v=>[...v,{id:"",product:"",name:"",pieces:"",buy:"",sell:""}])}>+ Add row</button></div>
   {rows.map((r,i)=><div className="formrow cloud-row" key={r.id||i}>
-   <select value={r.product} onChange={e=>setRows(v=>v.map((x,j)=>j===i?{...x,product:e.target.value,name:products.find(p=>p.id===e.target.value)?.name||x.name}:x))}><option value="">No product match</option>{products.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select>
-   <input list="delivery-product-suggestions" placeholder="Product name (type to see previous products)" value={r.name} onChange={e=>{const name=e.target.value;const key=name.trim().replace(/\\s+/g," ").toLocaleLowerCase();const match=productByName.get(key);setRows(v=>v.map((x,j)=>j===i?{...x,name,product:match?.id||""}:x))}} required/>
+   <select value={r.product} onChange={e=>updateProductName(i,products.find(p=>p.id===e.target.value)?.name||r.name)}><option value="">No product match</option>{products.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select>
+   <input list="delivery-product-suggestions" placeholder="Product name (type to see previous products)" value={r.name} onChange={e=>updateProductName(i,e.target.value)} required/>
    <datalist id="delivery-product-suggestions">{productNames.map(name=><option key={name} value={name}/>)}</datalist>
    <input placeholder="Pieces" type="number" min="1" value={r.pieces} onChange={e=>setRows(v=>v.map((x,j)=>j===i?{...x,pieces:e.target.value}:x))} required/>
    <input placeholder="Buy / pc" type="number" min="0" step="0.01" value={r.buy} onChange={e=>setRows(v=>v.map((x,j)=>j===i?{...x,buy:e.target.value}:x))} required/>
    <input placeholder="Sell / pc (optional)" type="number" min="0" step="0.01" value={r.sell} onChange={e=>setRows(v=>v.map((x,j)=>j===i?{...x,sell:e.target.value}:x))}/>
   </div>)}
-  <div className="notice"><AlertCircle/><div><b>Missing selling prices stay Pending.</b><small>Old delivery prices are not changed by later price updates.</small></div></div>
+  <div className="notice"><AlertCircle/><div><b>Previous prices are filled automatically.</b><small>For an existing item from this supplier, the latest buying and selling prices are reused. Enter prices only for a new item or when either price changes. Missing selling prices stay Pending.</small></div></div>
   <button className="action wide" disabled={busy||!suppliers.length}>{editing?"Update delivery":"Save delivery"}</button>
  </form>
 }
